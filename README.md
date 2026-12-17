@@ -3,6 +3,29 @@
 Run `npm install`, then `node server.js` (default port 3000). No OpenAI key is
 needed. This service uses Node 18.17 or newer for the HTML parser dependency.
 
+## Catholic Culture day content
+
+`GET /liturgical-calendar/MM-dd-yyyy/content` returns
+`{ sourceUrl, heading, title, content, linkedSaints }`. Content is a restricted
+document tree, extracted from the day headings and article siblings following
+`.content > .relatedcontent`. Scripts, event handlers and publisher styles are
+not returned.
+
+When an article says a memorial is superseded, the service follows up to three
+explicit saint links to Catholic Culture calendar pages, identified by `id` or
+`date`. Those pages are returned in `linkedSaints` with their own source URLs.
+It does not guess a prior year or recursively crawl biography links. The
+frontend selects biography paragraphs and omits seasonal and supplementary text.
+
+Requests have a 15-second timeout, a 2 MB response limit and at most three HTTPS
+redirects within www.catholicculture.org. Linked pages load concurrently after
+the main page. Successful complete results are cached for 24 hours; failures
+return HTTP 502 and remain retryable. No Firebase records are changed.
+
+Deploy/restart this backend before the frontend that requires `linkedSaints`.
+The frontend's versioned local cache discards responses from the older schema.
+The following legacy routes remain for older frontends.
+
 ## Liturgical calendar and article links
 
 - `GET /liturgical-calendar/MM-dd-yyyy/` returns the calendar provider's JSON.

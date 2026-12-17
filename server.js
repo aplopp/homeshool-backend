@@ -3,6 +3,7 @@ const axios = require('axios');
 const cors = require('cors');
 const { createArticleLinkService } = require('./article-links');
 const { createCachedLoader } = require('./cached-loader');
+const { createCatholicCultureService } = require('./catholic-culture');
 
 // Date-specific calendar data changes rarely.
 const DAY_CACHE_TTL_SECONDS = 24 * 60 * 60;
@@ -92,6 +93,40 @@ app.get(
     }
   },
 );
+// Catholic Culture is the exclusive source for the current frontend.
+const loadCatholicDay = createCatholicCultureService({
+  fetchPage: async (url) => {
+    const response = await axios.get(url, {
+      timeout: 15000,
+      maxContentLength: 2 * 1024 * 1024,
+      maxRedirects: 3,
+      beforeRedirect: (options) => {
+        if (options.protocol !== 'https:' || options.hostname !== 'www.catholicculture.org' ||
+            (options.port && options.port !== '443') || options.auth) {
+          throw new Error('Unsupported Catholic Culture redirect');
+        }
+      },
+      responseType: 'text',
+    });
+    return response.data;
+  },
+});
+app.get(
+  '/liturgical-calendar/:datestring([0-9]{2}-[0-9]{2}-[0-9]{4})/content',
+  async (req, res) => {
+    try {
+      res.json(await loadCached(
+        `catholic-culture-v2-${req.params.datestring}`,
+        DAY_CACHE_TTL_SECONDS,
+        () => loadCatholicDay(req.params.datestring),
+      ));
+    } catch {
+      console.error('Error fetching Catholic Culture day');
+      res.status(502).json({ error: 'Failed to load Catholic Culture day' });
+    }
+  },
+);
+
 // Proxy endpoint
 app.get(
   '/liturgical-calendar/:datestring([0-9]{2}-[0-9]{2}-[0-9]{4})/',
